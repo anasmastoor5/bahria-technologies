@@ -633,7 +633,7 @@ if(window.gsap && !reduce){
     scrollTrigger:{
       trigger:pin,start:'top top',
       end:()=>'+='+getDist(),
-      scrub:1,pin:true,pinType:'transform',invalidateOnRefresh:true,
+      scrub:1,pin:true,invalidateOnRefresh:true,
       onUpdate:applyPrism, onRefresh:applyPrism
     }
   });

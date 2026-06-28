@@ -118,7 +118,7 @@ section{position:relative}
 .band .dot{color:var(--orange)}
 
 /* ---------- works (pinned horizontal) ---------- */
-.works{background:var(--bg)}
+.works{background:var(--bg);overflow:hidden}
 .works-pin{height:100vh;display:flex;align-items:center;overflow:hidden;position:relative;
   perspective:2000px;perspective-origin:50% 50%}
 .works-head{position:absolute;inset:0;display:flex;align-items:center;justify-content:center;pointer-events:none;z-index:0}
@@ -226,6 +226,34 @@ footer{background:var(--ink);color:var(--paper);padding:80px 0 36px}
 .socials{display:flex;gap:22px}
 .socials a:hover{color:var(--orange)}
 
+/* ---------- mobile nav overlay ---------- */
+.nav-overlay{
+  position:fixed;inset:0;background:var(--ink);z-index:850;
+  display:flex;flex-direction:column;align-items:center;justify-content:center;
+  transform:translateX(100%);transition:transform .48s cubic-bezier(.77,0,.18,1);
+  pointer-events:none;
+}
+.nav-overlay.open{transform:translateX(0);pointer-events:all}
+.nav-overlay a{
+  font-family:'Anton';font-size:clamp(38px,10vw,68px);text-transform:uppercase;
+  color:var(--paper);letter-spacing:.02em;padding:8px 0;position:relative;
+  transition:color .25s ease;
+}
+.nav-overlay a:active,.nav-overlay a:hover{color:var(--orange)}
+.nav-overlay a::after{content:"";position:absolute;left:0;bottom:4px;width:0;height:3px;background:var(--orange);transition:width .35s ease}
+.nav-overlay a:hover::after{width:100%}
+.nav-overlay-close{
+  position:absolute;top:22px;right:24px;
+  font-size:32px;color:var(--paper);background:none;border:none;cursor:pointer;
+  font-family:'Anton';line-height:1;
+}
+
+/* burger → X */
+.burger span{transition:transform .3s ease,opacity .3s ease;display:block}
+.burger.open span:nth-child(1){transform:translateY(8.5px) rotate(45deg)}
+.burger.open span:nth-child(2){opacity:0;transform:scaleX(0)}
+.burger.open span:nth-child(3){transform:translateY(-8.5px) rotate(-45deg)}
+
 /* ---------- responsive ---------- */
 @media(max-width:1024px){
   .about-grid{grid-template-columns:1fr;gap:42px}
@@ -242,11 +270,38 @@ footer{background:var(--ink);color:var(--paper);padding:80px 0 36px}
   .role-row:hover{padding-left:6px}
   .stacks{grid-template-columns:1fr}
   .foot-top{grid-template-columns:1fr}
-  .works-pin{height:auto;padding:80px 0}
-  .h-track{flex-direction:column;transform:none!important;gap:26px}
-  .card{min-width:0;width:100%;height:auto;min-height:420px}
-  .intro-card{min-width:0}
-  .works-head h2{font-size:64px}
+
+  /* hero meta stacks vertically on small screens */
+  .hero-meta{flex-direction:column;gap:18px;text-align:center;margin-top:4vh}
+  .hero-meta .l,.hero-meta .r{text-align:center;max-width:100%}
+  .hero-meta .mid{max-width:100%}
+
+  /* works: horizontal prism-scroll — cards snap to centre, JS drives 3D rotation */
+  .works-pin{height:auto;padding:80px 0 60px;overflow:visible;perspective:none}
+  .h-track{
+    flex-direction:row;transform:none!important;
+    width:100%;overflow-x:scroll;
+    scroll-snap-type:x mandatory;
+    -webkit-overflow-scrolling:touch;scrollbar-width:none;
+    gap:20px;padding:24px 11vw 32px;
+  }
+  .h-track::-webkit-scrollbar{display:none}
+  .card{
+    min-width:78vw;width:78vw;height:auto;min-height:430px;
+    flex:0 0 78vw;scroll-snap-align:center;
+  }
+  .intro-card{
+    min-width:72vw;flex:0 0 72vw;scroll-snap-align:center;
+    justify-content:flex-start;
+  }
+  .works-head h2{font-size:clamp(48px,14vw,80px)}
+
+  .about{padding:10vh 0 6vh}
+  .careers{padding:10vh 0}
+  .team{padding:10vh 0}
+  .offices{padding:10vh 0}
+  .cta{padding:10vh 0}
+
   #cursor{display:none}
 }
 @media(prefers-reduced-motion:reduce){
@@ -277,6 +332,18 @@ footer{background:var(--ink);color:var(--paper);padding:80px 0 36px}
     <div class="burger" id="burger"><span></span><span></span><span></span></div>
   </div>
 </header>
+
+<!-- MOBILE NAV OVERLAY -->
+<div class="nav-overlay" id="navOverlay" aria-hidden="true">
+  <button class="nav-overlay-close" id="navClose" aria-label="Close menu">✕</button>
+  <a href="#home">Home</a>
+  <a href="#about">About</a>
+  <a href="#works">Expertise</a>
+  <a href="#team">Team</a>
+  <a href="#careers">Careers</a>
+  <a href="#offices">Offices</a>
+  <a href="#contact">Contact</a>
+</div>
 
 <!-- HERO -->
 <section class="hero" id="home">
@@ -616,11 +683,54 @@ if(window.gsap && !reduce){
   document.querySelectorAll('.reveal').forEach(el=>{el.style.opacity=1;el.style.transform='none';});
 }
 
-/* mobile burger -> smooth anchor only (no overlay needed, links present) */
-document.getElementById('burger').addEventListener('click',()=>{
-  document.querySelector('.nav-links').scrollIntoView();
-  alert('Menu: Home · About · Work · Team · Careers · Offices · Contact');
-});
+/* mobile prism — same BoundingClientRect maths as desktop, driven by native touch scroll */
+if(window.innerWidth <= 760 && !reduce){
+  const mTrack = document.getElementById('hTrack');
+  const mCards = Array.from(document.querySelectorAll('.card'));
+
+  function applyMobilePrism(){
+    const vw = window.innerWidth, cx = vw/2;
+    for(const card of mCards){
+      const r = card.getBoundingClientRect();
+      const cardCx = r.left + r.width/2;
+      let t = (cardCx - cx)/(vw*0.55);
+      t = Math.max(-1.5, Math.min(1.5, t));
+      const ry = t * 50;
+      const tz = -Math.abs(t) * 160;
+      const sc = 1 - Math.abs(t)*0.06;
+      const a  = Math.abs(t);
+      card.style.transform = `perspective(900px) translateZ(${tz.toFixed(1)}px) rotateY(${ry.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+      card.style.zIndex    = String(100 - Math.round(a*60));
+      card.style.boxShadow = `0 ${(22+a*16).toFixed(0)}px ${(48+a*14).toFixed(0)}px rgba(10,26,46,${(0.28-a*0.10).toFixed(2)})`;
+      card.style.filter    = `brightness(${(1-a*0.12).toFixed(2)})`;
+    }
+  }
+
+  mTrack.addEventListener('scroll', applyMobilePrism, {passive:true});
+  applyMobilePrism();
+}
+
+/* mobile nav overlay */
+const burger = document.getElementById('burger');
+const overlay = document.getElementById('navOverlay');
+const navClose = document.getElementById('navClose');
+
+function openNav(){
+  overlay.classList.add('open');
+  overlay.setAttribute('aria-hidden','false');
+  burger.classList.add('open');
+  document.body.style.overflow='hidden';
+}
+function closeNav(){
+  overlay.classList.remove('open');
+  overlay.setAttribute('aria-hidden','true');
+  burger.classList.remove('open');
+  document.body.style.overflow='';
+}
+
+burger.addEventListener('click', ()=> overlay.classList.contains('open') ? closeNav() : openNav());
+navClose.addEventListener('click', closeNav);
+overlay.querySelectorAll('a').forEach(a => a.addEventListener('click', closeNav));
 </script>
 </body>
 </html>

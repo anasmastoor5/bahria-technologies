@@ -276,24 +276,9 @@ footer{background:var(--ink);color:var(--paper);padding:80px 0 36px}
   .hero-meta .l,.hero-meta .r{text-align:center;max-width:100%}
   .hero-meta .mid{max-width:100%}
 
-  /* works: horizontal prism-scroll — cards snap to centre, JS drives 3D rotation */
-  .works-pin{height:auto;padding:80px 0 60px;overflow:visible;perspective:none}
-  .h-track{
-    flex-direction:row;transform:none!important;
-    width:100%;overflow-x:scroll;
-    scroll-snap-type:x mandatory;
-    -webkit-overflow-scrolling:touch;scrollbar-width:none;
-    gap:20px;padding:24px 11vw 32px;
-  }
-  .h-track::-webkit-scrollbar{display:none}
-  .card{
-    min-width:78vw;width:78vw;height:auto;min-height:430px;
-    flex:0 0 78vw;scroll-snap-align:center;
-  }
-  .intro-card{
-    min-width:72vw;flex:0 0 72vw;scroll-snap-align:center;
-    justify-content:flex-start;
-  }
+  /* works: GSAP pins & drives horizontally on mobile too — just resize cards */
+  .card{min-width:min(340px,78vw);height:66vh}
+  .intro-card{min-width:72vw}
   .works-head h2{font-size:clamp(48px,14vw,80px)}
 
   .about{padding:10vh 0 6vh}
@@ -640,75 +625,47 @@ if(window.gsap && !reduce){
   const track = document.getElementById('hTrack');
   const pin = document.getElementById('worksPin');
   const cards = gsap.utils.toArray('.card');
-  if(window.innerWidth>760){
-    const getDist = ()=> track.scrollWidth - window.innerWidth + window.innerWidth*0.14;
+  const getDist = ()=> track.scrollWidth - window.innerWidth + window.innerWidth*0.14;
 
-    /* horizontal travel, pinned + scrubbed */
-    gsap.to(track,{
-      x:()=>-getDist(),ease:'none',
-      scrollTrigger:{
-        trigger:pin,start:'top top',
-        end:()=>'+='+getDist(),
-        scrub:1,pin:true,invalidateOnRefresh:true,
-        onUpdate:applyPrism, onRefresh:applyPrism
-      }
-    });
-
-    /* each card swings on the Y-axis like a turning cube face:
-       angled at the edges, flat & forward at screen centre */
-    function applyPrism(){
-      const vw = window.innerWidth, cx = vw/2;
-      for(const card of cards){
-        const r = card.getBoundingClientRect();
-        const center = r.left + r.width/2;
-        let t = (center - cx)/(vw*0.60);           // -1 left … 0 centre … +1 right
-        t = Math.max(-1.5, Math.min(1.5, t));
-        const ry = t * 62;                          // rotateY swing (deg)
-        const tz = -Math.abs(t) * 340;              // depth — centre pops forward
-        const sc = 1 - Math.abs(t) * 0.05;          // slight shrink at edges
-        const a  = Math.abs(t);
-        card.style.transform =
-          `translateZ(${tz.toFixed(1)}px) rotateY(${ry.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
-        card.style.zIndex = String(100 - Math.round(a*60));
-        card.style.boxShadow =
-          `0 ${(28+a*22).toFixed(0)}px ${(60+a*20).toFixed(0)}px rgba(10,26,46,${(0.30-a*0.12).toFixed(2)})`;
-        card.style.filter = `brightness(${(1 - a*0.10).toFixed(2)})`;
-      }
+  /* horizontal travel, pinned + scrubbed — runs on all screen sizes */
+  gsap.to(track,{
+    x:()=>-getDist(),ease:'none',
+    scrollTrigger:{
+      trigger:pin,start:'top top',
+      end:()=>'+='+getDist(),
+      scrub:1,pin:true,pinType:'transform',invalidateOnRefresh:true,
+      onUpdate:applyPrism, onRefresh:applyPrism
     }
-    applyPrism();
-    window.addEventListener('resize', applyPrism, {passive:true});
+  });
+
+  /* each card swings on the Y-axis like a turning cube face:
+     angled at the edges, flat & forward at screen centre */
+  function applyPrism(){
+    const vw = window.innerWidth, cx = vw/2;
+    for(const card of cards){
+      const r = card.getBoundingClientRect();
+      const center = r.left + r.width/2;
+      let t = (center - cx)/(vw*0.60);
+      t = Math.max(-1.5, Math.min(1.5, t));
+      const ry = t * 62;
+      const tz = -Math.abs(t) * 340;
+      const sc = 1 - Math.abs(t) * 0.05;
+      const a  = Math.abs(t);
+      card.style.transform =
+        `translateZ(${tz.toFixed(1)}px) rotateY(${ry.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
+      card.style.zIndex = String(100 - Math.round(a*60));
+      card.style.boxShadow =
+        `0 ${(28+a*22).toFixed(0)}px ${(60+a*20).toFixed(0)}px rgba(10,26,46,${(0.30-a*0.12).toFixed(2)})`;
+      card.style.filter = `brightness(${(1 - a*0.10).toFixed(2)})`;
+    }
   }
+  applyPrism();
+  window.addEventListener('resize', applyPrism, {passive:true});
 } else {
   /* no GSAP (or reduced motion): show everything */
   document.querySelectorAll('.reveal').forEach(el=>{el.style.opacity=1;el.style.transform='none';});
 }
 
-/* mobile prism — same BoundingClientRect maths as desktop, driven by native touch scroll */
-if(window.innerWidth <= 760 && !reduce){
-  const mTrack = document.getElementById('hTrack');
-  const mCards = Array.from(document.querySelectorAll('.card'));
-
-  function applyMobilePrism(){
-    const vw = window.innerWidth, cx = vw/2;
-    for(const card of mCards){
-      const r = card.getBoundingClientRect();
-      const cardCx = r.left + r.width/2;
-      let t = (cardCx - cx)/(vw*0.55);
-      t = Math.max(-1.5, Math.min(1.5, t));
-      const ry = t * 50;
-      const tz = -Math.abs(t) * 160;
-      const sc = 1 - Math.abs(t)*0.06;
-      const a  = Math.abs(t);
-      card.style.transform = `perspective(900px) translateZ(${tz.toFixed(1)}px) rotateY(${ry.toFixed(1)}deg) scale(${sc.toFixed(3)})`;
-      card.style.zIndex    = String(100 - Math.round(a*60));
-      card.style.boxShadow = `0 ${(22+a*16).toFixed(0)}px ${(48+a*14).toFixed(0)}px rgba(10,26,46,${(0.28-a*0.10).toFixed(2)})`;
-      card.style.filter    = `brightness(${(1-a*0.12).toFixed(2)})`;
-    }
-  }
-
-  mTrack.addEventListener('scroll', applyMobilePrism, {passive:true});
-  applyMobilePrism();
-}
 
 /* mobile nav overlay */
 const burger = document.getElementById('burger');
